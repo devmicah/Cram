@@ -1,0 +1,35 @@
+[project]
+name = "cram"
+version = "0.1.0"
+description = "Cram: a study CLI that plans, explains, quizzes, and reviews — never does graded work for you."
+readme = "README.md"
+requires-python = ">=3.11"
+dependencies = [
+    "anthropic>=1.0",
+    "typer>=0.12",
+    "rich>=13.7",
+    "pyyaml>=6.0",
+    "python-dotenv>=1.0",
+    "claude-agent-sdk>=0.2.189",
+    "prompt-toolkit>=3.0.53",
+    "httpx>=0.29.0",
+    "pypdf>=7.2.0",
+    "python-pptx>=1.0.2",
+    "python-docx>=1.2.0",
+]
+
+[project.scripts]
+cram = "cli.app:main"
+
+[dependency-groups]
+dev = ["pytest>=8"]
+
+[build-system]
+requires = ["setuptools>=69"]
+build-backend = "setuptools.build_meta"
+
+[tool.setuptools.packages.find]
+include = ["agent*", "cli*"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]

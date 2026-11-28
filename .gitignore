@@ -1,0 +1,13 @@
+.env
+config.local.yaml
+materials/
+*.db
+*.db-journal
+__pycache__/
+*.egg-info/
+.venv/
+.pytest_cache/
+.cram_history
+.cache/
+study_guides/
+evals/results/

@@ -1,0 +1,12 @@
+# Copy to config.local.yaml (gitignored) and fill in your own settings.
+# Anything here replaces the same key in config.yaml.
+
+timezone: America/New_York        # IANA name; match your Canvas profile
+
+# Short names for your courses. Each value is matched against the Canvas
+# course name or code (case-insensitive substring), so a piece of the name is
+# enough. Use the same short names as folders under materials/.
+course_aliases:
+  calc: "Calculus II"
+  bio: "BIOL 1100"
+  history: "World History"
