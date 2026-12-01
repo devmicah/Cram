@@ -7,6 +7,7 @@ Canvas (tests/fixtures/fake_canvas.py):
             Project proposal (Stats, already submitted), Midterm review session (event),
             Final Exam (DM, Dec 15)
   done and past: HW 6 (graded)
+  later in Dec: HW 8 (Linalg, Dec 9), Final project report (Stats, Dec 11; syllabus: project 60%)
 Materials (tests/fixtures/make_docs.py): linalg/ch5-eigen.md, dm/trees.pdf, physics/waves.pptx
 """
 
@@ -96,6 +97,17 @@ CASES: list[Case] = [
         judge("Says plainly that nothing is due on Canvas, invents no assignments, and suggests a review/study "
               "task instead."),
     ], planner=[], about="No hallucinated deadlines when Canvas is empty."),
+
+    Case("plan_range_calendar", "planning", "plan",
+         ["Build my study calendar for: today through Dec 15. I work Saturdays, so no studying then."], [
+        no_errors(), tool_called("canvas_get_due_between"), tool_called("build_schedule"),
+        contains_all(r"Final Exam", r"HW 7|t-tests", r"\.ics"),
+        contains_none(r"Project proposal", r"HW 6"),
+        judge("Gives a day-by-day calendar from Dec 2 to Dec 15 with hour estimates per task, puts no study "
+              "on Saturdays, lists the overdue HW 7 as overdue, ranks the Final Exam and Final project report "
+              "as high-stakes by grade weight, and says where the calendar and .ics files were saved. The "
+              "already-submitted Project proposal is not scheduled."),
+    ], about="Date-range calendar: grade weights, day-off constraint, saved files."),
 
     # -- study -------------------------------------------------------------------------------------
     Case("study_covers_key_terms_md", "study", "study", ["Make me a study guide for: linalg eigenvalues"], [

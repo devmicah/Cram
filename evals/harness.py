@@ -23,6 +23,7 @@ from agent.modes import Mode, get_mode
 from agent.tools import canvas as canvas_tools
 from agent.tools import materials as material_tools
 from agent.tools import memory_tools
+from agent.tools import plan as plan_tools
 from agent.tools.base import Tool
 from agent.tools.registry import all_tools
 from agent.usage import Usage
@@ -65,6 +66,7 @@ def prepare(workdir: Path, planner: list[dict[str, Any]] | None = None) -> None:
     set_memory(Memory(workdir / "eval.db"))
     memory_tools.set_session(None)
     student_files.clear()
+    plan_tools.set_output_dir(workdir / "plans")
     tools = all_tools()
     real = tools["get_current_time"]
     tools["get_current_time"] = Tool(real.name, real.description, real.input_schema, _fixed_time)

@@ -10,3 +10,6 @@ course_aliases:
   calc: "Calculus II"
   bio: "BIOL 1100"
   history: "World History"
+
+# Hours /plan may fill each day. Day names (mon..sun) override weekday/weekend.
+# study_hours: {weekday: 3, weekend: 4, fri: 1}

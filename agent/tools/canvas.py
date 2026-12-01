@@ -8,7 +8,7 @@ from __future__ import annotations
 
 import html
 import re
-from datetime import datetime, timedelta, timezone
+from datetime import date, datetime, timedelta, timezone
 from typing import Any, Callable
 from zoneinfo import ZoneInfo
 
@@ -252,6 +252,153 @@ def get_rubric(course: str, assignment_id: int) -> dict[str, Any]:
     }
 
 
+# -- date-range planning ----------------------------------------------------------
+
+def _grade_impact(c: dict[str, Any], assignments: list[dict[str, Any]],
+                  groups: dict[int, dict[str, Any]]) -> dict[int, float]:
+    """Estimated % of the final grade each assignment is worth, from Canvas group weights.
+
+    Weighted courses: group weight x (points / points in that group). Unweighted: points / all points.
+    """
+    counted = [a for a in assignments if (a.get("points_possible") or 0) > 0 and not a.get("omit_from_final_grade")]
+    weighted = bool(c.get("apply_assignment_group_weights"))
+    totals: dict[Any, float] = {}
+    for a in counted:
+        key = a.get("assignment_group_id") if weighted else "all"
+        totals[key] = totals.get(key, 0.0) + a["points_possible"]
+    out = {}
+    for a in counted:
+        key = a.get("assignment_group_id") if weighted else "all"
+        share = a["points_possible"] / totals[key]
+        weight = (groups.get(key) or {}).get("group_weight") if weighted else 100.0
+        if weight:
+            out[a["id"]] = round(share * weight, 2)
+    return out
+
+
+def _local_day_bounds(start: str, end: str) -> tuple[datetime, datetime]:
+    try:
+        s, e = date.fromisoformat(start), date.fromisoformat(end)
+    except ValueError:
+        raise ValueError("Dates must be YYYY-MM-DD, e.g. 2026-12-01.") from None
+    if e < s:
+        raise ValueError("The end date is before the start date.")
+    if (e - s).days > 120:
+        raise ValueError("That range is over 120 days. Pick a shorter one.")
+    tz = _tz()
+    return (datetime.combine(s, datetime.min.time(), tz),
+            datetime.combine(e, datetime.max.time(), tz))
+
+
+def due_between(start: str, end: str) -> dict[str, Any]:
+    """Unfinished work due between two dates (inclusive) in every course, with grade impact.
+
+    Also returns missing/overdue work from the 14 days before `start` (and before now), and
+    calendar events (like exams) in the range for context.
+    """
+    lo, hi = _local_day_bounds(start, end)
+    now = _now()
+    since = min(lo, now) - timedelta(days=14)
+    tasks, notes = [], []
+    for c in _courses():
+        try:
+            groups = {g["id"]: g for g in _fetch(f"groups:{c['id']}", f"courses/{c['id']}/assignment_groups")}
+            raw = _fetch(f"assignments:{c['id']}", f"courses/{c['id']}/assignments",
+                         {"include[]": "submission", "order_by": "due_at"})
+        except CanvasError as e:
+            notes.append(f"{c['name']}: {e}")
+            continue
+        impact = _grade_impact(c, raw, groups)
+        weighted = bool(c.get("apply_assignment_group_weights")) and any(g.get("group_weight") for g in groups.values())
+        for a in raw:
+            due = _parse(a.get("due_at"))
+            if due is None or due > hi or due < since:
+                continue
+            types = a.get("submission_types") or []
+            status = _status(a.get("submission"), due, now, no_submission=types in (["none"], ["on_paper"]))
+            if status in DONE:
+                continue
+            late = due < max(lo, now)
+            if late and status not in ("missing", "overdue"):
+                continue
+            g = groups.get(a.get("assignment_group_id"), {})
+            tasks.append({
+                "id": a["id"], "title": a["name"], "course": c["name"], "course_alias": _alias_for(c),
+                "due": due.astimezone(_tz()).strftime("%Y-%m-%d %H:%M"), "due_label": _fmt_local(due),
+                "points": a.get("points_possible"), "group": g.get("name"),
+                "grade_impact_pct": impact.get(a["id"]),
+                "grade_basis": "group weights" if weighted else "share of course points",
+                "type": _kind(a), "status": status, "overdue": late,
+                "est_hours": estimate_hours(a["name"], a.get("points_possible"), _kind(a)),
+            })
+    tasks.sort(key=lambda t: t["due"])
+    events = []
+    try:
+        for it in _fetch(f"planner:{start}:{end}", "planner/items",
+                         {"start_date": lo.isoformat(), "end_date": hi.isoformat()}):
+            if it.get("plannable_type") == "calendar_event":
+                when = _parse(it.get("plannable_date"))
+                events.append({"title": (it.get("plannable") or {}).get("title"), "course": it.get("context_name"),
+                               "when": _fmt_local(when) if when else None})
+    except CanvasError:
+        pass
+    result: dict[str, Any] = {"start": start, "end": end, "now": _fmt_local(now), "tasks": tasks, "events": events}
+    if notes:
+        result["errors"] = notes
+    return _with_stale_note(result)
+
+
+def _kind(a: dict[str, Any]) -> str:
+    types = a.get("submission_types") or []
+    if a.get("is_quiz_assignment") or "online_quiz" in types:
+        return "quiz"
+    if "discussion_topic" in types:
+        return "discussion"
+    return "assignment"
+
+
+_EFFORT = [  # (pattern, hours); first match wins
+    (r"\bfinal (exam|test)\b|\bfinal\b", 8.0), (r"\b(mid ?term|exam|test)\b", 6.0),
+    (r"\bproposal\b|\boutline\b", 2.0),
+    (r"\b(project|paper|essay|report|presentation|portfolio|thesis)\b", 6.0),
+    (r"\bquiz\b", 1.0), (r"\b(discussion|post|reply|response)\b", 0.75),
+    (r"\b(reading|reflection|journal|survey)\b", 1.0),
+    (r"\blab\b", 3.0), (r"\b(hw|homework|problem set|pset|worksheet|exercise)", 2.5),
+]
+
+
+def estimate_hours(name: str, points: float | None, kind: str = "assignment") -> float:
+    """Rough effort guess from the title, type, and points. The agent refines it with the syllabus."""
+    n = name.lower()
+    if kind == "quiz":
+        return 1.0
+    if kind == "discussion":
+        return 0.75
+    for pattern, hours in _EFFORT:
+        if re.search(pattern, n):
+            return hours
+    return max(0.5, min(5.0, round((points or 10) / 10 * 2) / 2))
+
+
+def get_syllabus(course: str) -> dict[str, Any]:
+    """A course's Canvas syllabus text and grade-group weights."""
+    c = resolve_course(course)
+    data = _fetch(f"syllabus:{c['id']}", f"courses/{c['id']}", {"include[]": "syllabus_body"})
+    groups = _fetch(f"groups:{c['id']}", f"courses/{c['id']}/assignment_groups")
+    weighted = bool(data.get("apply_assignment_group_weights", c.get("apply_assignment_group_weights")))
+    text = _text(data.get("syllabus_body"), 8000)
+    alias = _alias_for(c)
+    return _with_stale_note({
+        "course": c["name"],
+        "canvas_weights": [{"group": g.get("name"), "weight_pct": g.get("group_weight")} for g in groups]
+        if weighted else None,
+        "weights_note": None if weighted else "Canvas doesn't weight this course's groups; check the syllabus text.",
+        "syllabus": text or None,
+        "note": None if text else (f"The Canvas syllabus page is empty. Look for a syllabus file with "
+                                   f"search_materials (course '{alias or c['name']}')."),
+    })
+
+
 def _safe(fn: Callable[..., Any]) -> Callable[..., Any]:
     """Turn Canvas failures into ValueErrors so the agent sees a clean message."""
     def wrapper(**kwargs: Any) -> Any:
@@ -296,4 +443,20 @@ TOOLS = [
              "assignment_id": {"type": "integer", "description": "Canvas assignment id."}},
           "required": ["course", "assignment_id"], "additionalProperties": False},
          _safe(get_rubric)),
+    Tool("canvas_get_due_between",
+         "All unfinished work due between two dates (inclusive) across every course, plus missing work "
+         "from the 2 weeks before. Each task has its local due time, points, grade group, estimated % of "
+         "the final grade (grade_impact_pct), a rough effort estimate (est_hours), and status. Also lists "
+         f"calendar events in the range. {_RO}",
+         {"type": "object", "properties": {
+             "start": {"type": "string", "description": "First day, YYYY-MM-DD."},
+             "end": {"type": "string", "description": "Last day, YYYY-MM-DD."}},
+          "required": ["start", "end"], "additionalProperties": False},
+         _safe(due_between)),
+    Tool("canvas_get_syllabus",
+         "One course's syllabus from Canvas (plain text) and its grade-group weights. Use it to find "
+         f"how much exams, projects, and other categories count, and any due dates Canvas lacks. {_RO}",
+         {"type": "object", "properties": {"course": _COURSE}, "required": ["course"],
+          "additionalProperties": False},
+         _safe(get_syllabus)),
 ]

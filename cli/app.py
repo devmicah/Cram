@@ -99,6 +99,13 @@ def today(notes: Optional[str] = typer.Argument(None, help='Extra context, e.g. 
 
 
 @app.command()
+def plan(when: list[str] = typer.Argument(..., help='Dates and notes, e.g. 2026-12-01 2026-12-14 "I work Saturdays"'),
+         once: bool = ONCE, backend: Optional[str] = BACKEND) -> None:
+    """Calendar of what to work on each day between two dates (saved as .md + .ics)."""
+    _start("plan", f"Build my study calendar for: {' '.join(when)}", once, backend)
+
+
+@app.command()
 def study(topic: str = typer.Argument(..., help='e.g. "linalg eigenvalues"'), once: bool = ONCE,
           backend: Optional[str] = BACKEND) -> None:
     """Study guides and practice questions from your materials."""

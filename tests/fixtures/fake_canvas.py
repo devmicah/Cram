@@ -37,6 +37,38 @@ ASSIGNMENTS = {
         {"id": 5004, "name": "Reading reflection (optional)", "due_at": None, "points_possible": 0,
          "assignment_group_id": 1, "submission_types": ["online_text_entry"], "submission": {}},
     ],
+    102: [
+        {"id": 7001, "name": "Quiz 9: Eigenvalues", "due_at": "2026-12-04T05:59:00Z", "points_possible": 10,
+         "assignment_group_id": 3, "submission_types": ["online_quiz"], "is_quiz_assignment": True,
+         "submission": {"workflow_state": "unsubmitted"}},
+        {"id": 7002, "name": "HW 8: Diagonalization", "due_at": "2026-12-10T05:59:00Z", "points_possible": 30,
+         "assignment_group_id": 3, "submission_types": ["online_upload"],
+         "submission": {"workflow_state": "unsubmitted"}},
+        {"id": 7003, "name": "HW 6: Determinants", "due_at": "2026-11-20T05:59:00Z", "points_possible": 30,
+         "assignment_group_id": 3, "submission_types": ["online_upload"],
+         "submission": {"workflow_state": "graded", "submitted_at": "2026-11-19T20:00:00Z"}},
+    ],
+    103: [
+        {"id": 8000, "name": "HW 6: Confidence intervals", "due_at": "2026-11-23T05:59:00Z", "points_possible": 25,
+         "assignment_group_id": 4, "submission_types": ["online_upload"],
+         "submission": {"workflow_state": "graded", "submitted_at": "2026-11-22T20:00:00Z"}},
+        {"id": 8001, "name": "HW 7: t-tests in R", "due_at": "2026-11-30T05:59:00Z", "points_possible": 25,
+         "assignment_group_id": 4, "submission_types": ["online_upload"],
+         "submission": {"workflow_state": "unsubmitted", "missing": True}},
+        {"id": 8002, "name": "Project proposal", "due_at": "2026-12-05T05:59:00Z", "points_possible": 15,
+         "assignment_group_id": 4, "submission_types": ["online_upload"],
+         "submission": {"workflow_state": "submitted", "submitted_at": "2026-12-01T20:00:00Z"}},
+        {"id": 8003, "name": "Final project report", "due_at": "2026-12-12T05:59:00Z", "points_possible": 100,
+         "assignment_group_id": 4, "submission_types": ["online_upload"],
+         "submission": {"workflow_state": "unsubmitted"}},
+    ],
+}
+
+SYLLABUS = {
+    101: "<h2>Grading</h2><p>Labs 30%, Exams 50%, Participation 20%.</p>",
+    102: "",
+    103: "<h2>Grading</h2><ul><li>Homework 40%</li><li>Final project 60%</li></ul>"
+         "<p>The final project report is due Fri Dec 11.</p>",
 }
 
 RUBRIC_ASSIGNMENT = {
@@ -96,6 +128,12 @@ def transport(log: list[httpx.Request] | None = None,
             return httpx.Response(200, json=COURSES)
         if path == "planner/items":
             return httpx.Response(200, json=planner if planner is not None else PLANNER)
+        if len(parts) == 2 and parts[0] == "courses" and parts[1].isdigit():
+            cid = int(parts[1])
+            course = next((c for c in COURSES if c["id"] == cid), None)
+            if course is None:
+                return httpx.Response(404, json={"errors": [{"message": "not found"}]})
+            return httpx.Response(200, json={**course, "syllabus_body": SYLLABUS.get(cid, "")})
         if len(parts) == 3 and parts[0] == "courses" and parts[2] == "assignment_groups":
             return httpx.Response(200, json=GROUPS.get(int(parts[1]), []))
         if len(parts) == 3 and parts[0] == "courses" and parts[2] == "assignments":

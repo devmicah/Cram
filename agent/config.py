@@ -45,6 +45,8 @@ class Config:
     prompts_dir: Path = PROJECT_ROOT / "prompts"
     course_aliases: dict[str, str] = field(default_factory=dict)
     pricing: dict[str, Price] = field(default_factory=dict)
+    study_hours: dict[str, float] = field(default_factory=lambda: {"weekday": 3.0, "weekend": 4.0})
+    plans_path: Path = PROJECT_ROOT / "plans"
 
 
 def _resolve(root: Path, value: Any, default: str) -> Path:
@@ -112,4 +114,23 @@ def load_config(path: Path | None = None) -> Config:
         prompts_dir=_resolve(root, raw.get("prompts_dir"), "prompts"),
         course_aliases=dict(raw.get("course_aliases") or {}),
         pricing=pricing,
+        study_hours=_study_hours(raw.get("study_hours")),
+        plans_path=_resolve(root, raw.get("plans_path"), "plans"),
     )
+
+
+def _study_hours(value: Any) -> dict[str, float]:
+    """Default hours per day for /plan: {weekday, weekend} plus optional day names (mon, sat, ...)."""
+    hours = {"weekday": 3.0, "weekend": 4.0}
+    if value is None:
+        return hours
+    if not isinstance(value, dict):
+        raise ConfigError("config.yaml: 'study_hours' must be a mapping like {weekday: 3, weekend: 4}")
+    for k, v in value.items():
+        key = str(k).lower()
+        key = key if key in hours else key[:3]  # "saturday" -> "sat"
+        try:
+            hours[key] = float(v)
+        except (TypeError, ValueError):
+            raise ConfigError(f"config.yaml: study_hours.{k} must be a number") from None
+    return hours

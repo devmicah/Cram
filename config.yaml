@@ -16,6 +16,11 @@ fallbacks: true
 materials_path: materials # local folder of notes/readings (gitignored)
 db_path: cram.db          # SQLite memory: notes, quiz history, Canvas cache
 
+# Hours you can study per day, used by /plan to fill a calendar. Day names
+# (mon, tue, ...) override weekday/weekend. Tell /plan about one-off changes.
+study_hours: {weekday: 3, weekend: 4}
+plans_path: plans         # where /plan saves calendars (.md + .ics; gitignored)
+
 # Short names for your courses. Set them in config.local.yaml (see
 # config.local.example.yaml). Run `cram chat "list my courses"` to see names.
 course_aliases: {}

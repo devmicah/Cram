@@ -26,6 +26,8 @@ class Command:
 COMMANDS: tuple[Command, ...] = (
     Command("today", "Prioritized plan from your Canvas deadlines", "[notes]", mode="today",
             starter="Plan my day. {arg}"),
+    Command("plan", "Calendar of what to work on each day in a date range", "[start] [end] [notes]",
+            mode="plan", starter="Build my study calendar for: {arg}"),
     Command("study", "Study guide + practice questions from your materials", "<topic>", mode="study",
             starter="Make me a study guide for: {arg}"),
     Command("quiz", "Interactive quiz; tracks what you miss", "<course> [topic]", mode="quiz",
